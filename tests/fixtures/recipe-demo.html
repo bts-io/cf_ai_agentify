@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Demo shop</title>
+  </head>
+  <body>
+    <!-- Static page for a later real-browser check of the recipes in
+         tests/recipes/fixtures.ts. Not used by the unit tests. -->
+    <header>
+      <search>
+        <form action="/search" method="get">
+          <input id="q" name="q" type="search" placeholder="Search" />
+          <button class="search" type="submit">Search</button>
+        </form>
+      </search>
+      <span class="cart-count">0</span>
+    </header>
+
+    <main>
+      <h1>Red shoe</h1>
+      <p class="price">$40</p>
+      <img class="hero" src="/img/red.jpg" alt="Red shoe" />
+      <form id="cart" method="post" action="/cart">
+        <select id="size" name="size">
+          <option value="S">S</option>
+          <option value="M">M</option>
+          <option value="L">L</option>
+        </select>
+        <button class="add-to-cart" type="submit">Add to cart</button>
+      </form>
+
+      <section id="results">
+        <article class="product">
+          <a href="/products/red-shoe"><span class="title">Red shoe</span></a>
+          <span class="price">$40</span>
+        </article>
+        <article class="product">
+          <a href="/products/blue-shoe"><span class="title">Blue shoe</span></a>
+          <span class="price">$45</span>
+        </article>
+      </section>
+
+      <form id="newsletter" method="post" action="/newsletter">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" />
+        <button type="submit">Subscribe</button>
+      </form>
+      <p class="thanks" hidden>Thanks for subscribing.</p>
+    </main>
+  </body>
+</html>

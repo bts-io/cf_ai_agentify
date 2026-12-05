@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cf-ai-agentify",
+  "account_id": "REPLACE_ME",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-09-18",
+  "routes": [{ "pattern": "agentify.h1n054ur.dev", "custom_domain": true }],
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/demo-shop/*", "/agents/*", "/mcp/*"]
+  },
+  "ai": { "binding": "AI" },
+  "browser": { "binding": "BROWSER" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cf-ai-agentify",
+      "database_id": "REPLACE_ME",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "SNAPSHOTS", "bucket_name": "cf-ai-agentify-snapshots" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "REPLACE_ME" }],
+  "workflows": [
+    {
+      "binding": "AGENTIFY_WORKFLOW",
+      "name": "cf-ai-agentify-crawl",
+      "class_name": "AgentifyWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SiteAgent", "class_name": "SiteAgent" },
+      { "name": "SiteChatAgent", "class_name": "SiteChatAgent" },
+      { "name": "SiteMcp", "class_name": "SiteMcp" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SiteAgent", "SiteMcp"] },
+    { "tag": "v2", "new_sqlite_classes": ["SiteChatAgent"] }
+  ],
+  "ratelimits": [
+    { "name": "RL_API", "namespace_id": "2601205", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_BROWSER", "namespace_id": "2601206", "simple": { "limit": 6, "period": 60 } },
+    { "name": "RL_DEMO", "namespace_id": "2601207", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "vars": {
+    "AI_GATEWAY_ID": "cf-ai-agentify",
+    "DEMO_SHOP_ORIGIN": "https://agentify.h1n054ur.dev"
+  }
+}

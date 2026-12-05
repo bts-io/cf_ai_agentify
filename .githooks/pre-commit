@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+refuse() {
+  echo 'Commits use UTC. Run git with TZ=UTC.' >&2
+  exit 1
+}
+# Git resolves both default dates and explicit date overrides for us.
+for field in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  ident=$(git var "$field") || refuse
+  case "$ident" in
+    *' +0000') ;;
+    *) refuse ;;
+  esac
+done

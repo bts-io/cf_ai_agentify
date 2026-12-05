@@ -1,0 +1,27 @@
+name: Publish public snapshot
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency:
+  group: publish-public
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: docker
+    container:
+      image: node:24-bookworm
+    timeout-minutes: 15
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Build and guard snapshot, then publish
+        env:
+          PUBLIC_DEPLOY_KEY: ${{ secrets.PUBLIC_DEPLOY_KEY }}
+          RELEASE_REF: ${{ github.ref }}
+        shell: bash
+        run: bash scripts/publish.sh
