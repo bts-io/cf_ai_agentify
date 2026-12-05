@@ -1,5 +1,6 @@
 import { NonRetryableError } from "cloudflare:workflows";
 import { CAPS, MODEL, STEP_CONFIG } from "./config";
+import { foldProposals } from "./fold";
 import { buildInferenceMessages, dedupeProposals, pageTemplate, parseProposals } from "./infer";
 import { selectPages } from "./pages";
 import { buildToolRows } from "./persist";
@@ -326,10 +327,13 @@ export async function runAgentify(
   }
   summary.proposals = proposals.length;
 
-  const kept = dedupeProposals(
-    proposals,
-    native.map(({ name }) => name),
-  ).slice(0, CAPS.totalRecipes);
+  const kept = foldProposals(
+    dedupeProposals(
+      proposals,
+      native.map(({ name }) => name),
+    ),
+    native,
+  ).kept.slice(0, CAPS.totalRecipes);
   const candidates = [...native];
   const { origin } = site;
   for (const [index, proposal] of kept.entries()) {

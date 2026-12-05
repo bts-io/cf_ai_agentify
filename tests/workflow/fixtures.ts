@@ -52,6 +52,7 @@ export const readTitleRecipe: RecipeInput = {
   steps: [
     { action: "goto", url: "/" },
     { action: "extract_text", selector: "h1", as: "title" },
+    { action: "extract_text", selector: "p.intro", as: "intro" },
   ],
 };
 

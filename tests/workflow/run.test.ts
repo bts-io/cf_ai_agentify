@@ -219,7 +219,18 @@ describe("runAgentify: inference safety", () => {
         reply(
           { recipe: { name: "broken" }, sampleInput: {} },
           { recipe: readTitleRecipe, sampleInput: {} },
-          { recipe: { ...readTitleRecipe, name: "fails_at_runtime" }, sampleInput: {} },
+          {
+            recipe: {
+              ...readTitleRecipe,
+              name: "fails_at_runtime",
+              steps: [
+                { action: "goto", url: "/" },
+                { action: "extract_text", selector: "p.missing", as: "missing" },
+                { action: "extract_text", selector: "p.gone", as: "gone" },
+              ],
+            },
+            sampleInput: {},
+          },
         ),
       ],
       runner: (name) =>
