@@ -1,7 +1,13 @@
 import { NonRetryableError } from "cloudflare:workflows";
 import { CAPS, MODEL, STEP_CONFIG } from "./config";
-import { foldProposals } from "./fold";
-import { buildInferenceMessages, dedupeProposals, pageTemplate, parseProposals } from "./infer";
+import { foldAndGeneralise } from "./fold";
+import {
+  buildInferenceMessages,
+  dedupeProposals,
+  pageTemplate,
+  parseProposals,
+  returnsOnlyLinks,
+} from "./infer";
 import { selectPages } from "./pages";
 import { buildToolRows } from "./persist";
 import { fetchRobotsAndSitemap, isAllowed, type RobotsRules } from "./robots";
@@ -327,13 +333,16 @@ export async function runAgentify(
   }
   summary.proposals = proposals.length;
 
-  const kept = foldProposals(
-    dedupeProposals(
-      proposals,
-      native.map(({ name }) => name),
+  // Fold before the name check: a fixed instance on another page often reuses a name (get_book_list on a
+  // category page) and must first become the general tool that takes that part of the address.
+  const kept = dedupeProposals(
+    foldAndGeneralise(
+      proposals.filter(({ recipe }) => !returnsOnlyLinks(recipe)),
+      pages.map(({ page }) => page),
+      native,
     ),
-    native,
-  ).kept.slice(0, CAPS.totalRecipes);
+    native.map(({ name }) => name),
+  ).slice(0, CAPS.totalRecipes);
   const candidates = [...native];
   const { origin } = site;
   for (const [index, proposal] of kept.entries()) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  foldAndGeneralise,
   foldProposals,
+  generaliseFixedReads,
   paramPositions,
   returnsOnlyTitle,
   urlTemplate,
@@ -362,5 +364,203 @@ describe("paramPositions", () => {
     const relative = "/index.html/books//{{book}}/index.htm?page={{page}}";
     expect(paramPositions(relative)).toEqual(new Set([1, "?page"]));
     expect(paramPositions(`https://books.example${relative}`)).toEqual(paramPositions(relative));
+  });
+});
+
+describe("generaliseFixedReads", () => {
+  // Page summaries as the crawler records books.toscrape.com: the sidebar is the same on every page,
+  // the book list and the heading change with the category.
+  const BOOKS = "https://books.toscrape.com";
+  const TRAVEL = "/catalogue/category/books/travel_2/index.html";
+  const page = (path: string, firstBook: string, heading: string) => ({
+    finalUrl: `${BOOKS}${path}`,
+    summary: {
+      title: heading,
+      headings: [{ level: 1, text: heading }],
+      forms: [],
+      buttons: [],
+      links: [],
+      content: [{ selector: "h1", text: heading }],
+      lists: [
+        {
+          selector: "li.col-xs-6.col-sm-4",
+          count: 20,
+          fields: [
+            { selector: "h3", sample: firstBook },
+            { selector: "p.price_color", sample: "£51.77" },
+          ],
+        },
+        {
+          selector: "ul.nav.nav-list ul > li",
+          count: 50,
+          fields: [{ selector: "a", sample: "Travel" }],
+        },
+      ],
+    },
+  });
+  const pages = [
+    page("/index.html", "A Light in the Attic", "All products"),
+    page(TRAVEL, "It's Only the Himalayas", "Travel"),
+  ];
+  const fixedTravelList = proposal({
+    name: "get_book_list",
+    description: "Read the books in the Travel category.",
+    kind: "read",
+    params: {},
+    steps: [goto(TRAVEL), text("h1", "category"), bookList],
+  });
+  const fixedTravelSidebar = proposal({
+    name: "get_category_list",
+    description: "Read the category names.",
+    kind: "read",
+    params: {},
+    steps: [
+      goto(TRAVEL),
+      {
+        action: "extract_list",
+        selector: "ul.nav.nav-list ul > li",
+        fields: { name: { selector: "a" }, url: { selector: "a", attr: "href" } },
+        as: "categories",
+      },
+    ],
+  });
+
+  it("turns a fixed category book list into a tool that takes the category", () => {
+    const { kept } = generaliseFixedReads([getBookList, fixedTravelList], pages);
+    expect(names(kept)).toEqual(["get_book_list", "get_book_list_by_category"]);
+    const [, general] = kept;
+    expect(general.recipe.params).toEqual({
+      category: expect.objectContaining({ type: "string", required: true }),
+    });
+    expect(general.recipe.steps[0]).toMatchObject(goto("/catalogue/category/books/{{category}}/index.html"));
+    expect(general.recipe.steps.slice(1)).toEqual(fixedTravelList.recipe.steps.slice(1));
+    expect(general.sampleInput).toEqual({ category: "travel_2" });
+    expect(general.recipe.kind).toBe("read");
+  });
+
+  it("folds two fixed category lists into one category tool after generalising", () => {
+    const MYSTERY = "/catalogue/category/books/mystery_3/index.html";
+    const fixedMysteryList = proposal({
+      name: "get_mystery_books",
+      description: "Read the books in the Mystery category.",
+      kind: "read",
+      params: {},
+      steps: [goto(MYSTERY), text("h1", "category"), bookList],
+    });
+    const twoCategories = [...pages, page(MYSTERY, "Sharp Objects", "Mystery")];
+    const kept = foldAndGeneralise([getBookList, fixedTravelList, fixedMysteryList], twoCategories, []);
+    const categoryTools = kept.filter((p) => "category" in (p.recipe.params ?? {}));
+    expect(categoryTools).toHaveLength(1);
+    expect(names(kept)).toContain("get_book_list");
+  });
+
+  it("drops the fixed value from the tool name", () => {
+    const travelBooks = {
+      ...fixedTravelList,
+      recipe: { ...fixedTravelList.recipe, name: "get_travel_books" },
+    };
+    const { kept } = generaliseFixedReads([travelBooks], pages);
+    expect(names(kept)).toEqual(["get_books_by_category"]);
+  });
+
+  it("drops a fixed read of site-wide content that a kept tool already returns", () => {
+    const { kept, dropped } = generaliseFixedReads([getCategoryList, fixedTravelSidebar], pages);
+    expect(names(kept)).toEqual(["get_category_list"]);
+    expect(dropped).toEqual([{ name: "get_category_list", reason: "same_as:get_category_list" }]);
+  });
+
+  it("leaves a fixed read of site-wide content fixed when nothing else returns it", () => {
+    const { kept } = generaliseFixedReads([fixedTravelSidebar], pages);
+    expect(kept).toEqual([fixedTravelSidebar]);
+  });
+
+  it("leaves parameterised reads, writes and file-name pages alone", () => {
+    const pageTwo = proposal({
+      name: "get_book_page",
+      description: "Read the second page of books.",
+      kind: "read",
+      params: {},
+      steps: [goto("/catalogue/page-2.html"), bookList],
+    });
+    const input = [getCategoryBooks, getBookDetails, addToBasket, pageTwo, getBookList];
+    expect(generaliseFixedReads(input, pages).kept).toEqual(input);
+  });
+
+  it("keeps the category tool whose address matches more crawled pages", () => {
+    // Live crawl: the all-books page /catalogue/category/books_1/ and the category pages below books/.
+    const allBooks = proposal({
+      name: "get_book_list",
+      description: "Read every book.",
+      kind: "read",
+      params: {},
+      steps: [goto("/catalogue/category/books_1/index.html"), bookList],
+    });
+    const crawled = [
+      ...pages,
+      page("/catalogue/category/books_1/index.html", "Tipping the Velvet", "Books"),
+      page("/catalogue/category/books/mystery_3/index.html", "Sharp Objects", "Mystery"),
+    ];
+    for (const input of [
+      [allBooks, fixedTravelList],
+      [fixedTravelList, allBooks],
+    ]) {
+      const { kept, dropped } = generaliseFixedReads(input, crawled);
+      expect(names(kept)).toEqual(["get_book_list_by_category"]);
+      expect(kept[0].recipe.steps[0]).toMatchObject(
+        goto("/catalogue/category/books/{{category}}/index.html"),
+      );
+      expect(dropped).toEqual([
+        { name: "get_book_list_by_category", reason: "same_as:get_book_list_by_category" },
+      ]);
+    }
+  });
+
+  it("folds a generalised category tool into the model's category tool whatever its parameter is called", () => {
+    // Live crawl 2: get_category_books came from the model with {{url}}, the all-books page was fixed.
+    const allBooks = proposal({
+      name: "get_book_list",
+      description: "Read every book.",
+      kind: "read",
+      params: {},
+      steps: [goto("/catalogue/category/books_1/index.html"), bookList],
+    });
+    const modelBooks = proposal(
+      {
+        name: "get_category_books",
+        description: "Read the books in a category.",
+        kind: "read",
+        params: urlParam("Category url"),
+        steps: [goto("/catalogue/category/books/{{url}}/index.html"), bookList],
+      },
+      { url: "travel_2" },
+    );
+    const crawled = [
+      ...pages,
+      page("/catalogue/category/books_1/index.html", "Tipping the Velvet", "Books"),
+      page("/catalogue/category/books/mystery_3/index.html", "Sharp Objects", "Mystery"),
+    ];
+    const { kept, dropped } = generaliseFixedReads([modelBooks, allBooks], crawled);
+    expect(names(kept)).toEqual(["get_category_books"]);
+    expect(dropped).toEqual([{ name: "get_book_list_by_category", reason: "same_as:get_category_books" }]);
+  });
+
+  it("drops a parameterised heading read on the same address as a richer read", () => {
+    const { kept, dropped } = generaliseFixedReads([getCategory, getMysteryBooks, getCategoryList], pages);
+    expect(names(kept)).toEqual(["get_books_by_category", "get_category_list"]);
+    expect(dropped).toEqual([{ name: "get_category", reason: "heading_of:get_books_by_category" }]);
+  });
+
+  it("generalises a fixed detail read when no other page shows it", () => {
+    const fixedBook = proposal({
+      name: "get_book_details",
+      description: "Read A Light in the Attic.",
+      kind: "read",
+      params: {},
+      steps: [goto("/catalogue/a-light-in-the-attic_1000/index.html"), text("div.product_main h1", "title")],
+    });
+    const [general] = generaliseFixedReads([fixedBook], pages).kept;
+    expect(general.recipe.steps[0]).toMatchObject(goto("/catalogue/{{book}}/index.html"));
+    expect(general.sampleInput).toEqual({ book: "a-light-in-the-attic_1000" });
+    expect(general.recipe.name).toBe("get_book_details");
   });
 });

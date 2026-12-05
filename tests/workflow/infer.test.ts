@@ -8,7 +8,7 @@ import {
   parseProposals,
   returnsOnlyLinks,
 } from "../../src/worker/workflows/agentify-steps/infer";
-import type { CrawledPage } from "../../src/worker/workflows/agentify-steps/types";
+import type { CrawledPage, Proposal } from "../../src/worker/workflows/agentify-steps/types";
 import {
   clone,
   contactRecipe,
@@ -274,6 +274,29 @@ describe("dedupeProposals", () => {
       "send_contact_message",
     ]);
   });
+
+  it("replaces a fixed read with a later parameterised read of the same name", () => {
+    const fixed = {
+      recipe: { ...contactRecipe, name: "get_category_books", kind: "read", params: {} },
+      sampleInput: {},
+    } as unknown as Proposal;
+    const general = {
+      recipe: {
+        ...contactRecipe,
+        name: "get_category_books",
+        kind: "read",
+        params: { category: { type: "string", required: true } },
+      },
+      sampleInput: { category: "travel_2" },
+    } as unknown as Proposal;
+    expect(dedupeProposals([fixed, general], []).map((p) => p.sampleInput)).toEqual([
+      { category: "travel_2" },
+    ]);
+    expect(dedupeProposals([general, fixed], []).map((p) => p.sampleInput)).toEqual([
+      { category: "travel_2" },
+    ]);
+    expect(dedupeProposals([fixed, general], ["get_category_books"])).toEqual([]);
+  });
 });
 
 describe("link-only read tools", () => {
@@ -358,6 +381,14 @@ describe("pageTemplate", () => {
     expect(pageTemplate(base(`${ORIGIN}/c/travel`, `${ORIGIN}/c/travel`))).toBe(
       pageTemplate(base(`${ORIGIN}/c/poetry`, `${ORIGIN}/c/poetry`)),
     );
+  });
+
+  it("keeps a category page apart from the home page that shows the same lists", () => {
+    const home = base(`${ORIGIN}/index.html`, `${ORIGIN}/search`);
+    const travel = base(`${ORIGIN}/catalogue/category/books/travel_2/index.html`, `${ORIGIN}/search`);
+    const mystery = base(`${ORIGIN}/catalogue/category/books/mystery_3/index.html`, `${ORIGIN}/search`);
+    expect(pageTemplate(home)).not.toBe(pageTemplate(travel));
+    expect(pageTemplate(travel)).toBe(pageTemplate(mystery));
   });
 
   it("keeps pages without repeated items apart", () => {

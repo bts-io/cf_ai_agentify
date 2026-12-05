@@ -403,3 +403,73 @@ describe("runAgentify: correction regressions", () => {
     expect(summary.unverifiedWrites).toBe(1);
   });
 });
+
+describe("runAgentify: category listing pages", () => {
+  // books.toscrape.com: the home page and every category page show the same sidebar and book list.
+  const TRAVEL = `${ORIGIN}/catalogue/category/books/travel_2/index.html`;
+  const MYSTERY = `${ORIGIN}/catalogue/category/books/mystery_3/index.html`;
+  const lists = (firstBook: string) => [
+    { selector: "li.col-xs-6.col-sm-4", count: 20, fields: [{ selector: "h3", sample: firstBook }] },
+    { selector: "ul.nav.nav-list ul > li", count: 50, fields: [{ selector: "a", sample: "Travel" }] },
+  ];
+  const summary = (heading: string, firstBook: string) => ({
+    title: heading,
+    headings: [{ level: 1, text: heading }],
+    forms: [],
+    buttons: [],
+    links: [],
+    content: [{ selector: "h1", text: heading }],
+    lists: lists(firstBook),
+  });
+  const bookList = {
+    action: "extract_list",
+    selector: "li.col-xs-6.col-sm-4",
+    fields: { title: { selector: "h3" } },
+    as: "books",
+  };
+  const sidebar = {
+    action: "extract_list",
+    selector: "ul.nav.nav-list ul > li",
+    fields: { name: { selector: "a" } },
+    as: "categories",
+  };
+  const read = (name: string, url: string, step: unknown) => ({
+    recipe: {
+      name,
+      description: `${name} tool`,
+      kind: "read",
+      params: {},
+      steps: [{ action: "goto", url }, step],
+    },
+    sampleInput: {},
+  });
+
+  it("infers one category page and turns its fixed book list into a category tool", async () => {
+    const h = harness({
+      pages: {
+        [HOME]: { links: [TRAVEL, MYSTERY], summary: summary("All products", "A Light in the Attic") },
+        [TRAVEL]: { summary: summary("Travel", "It's Only the Himalayas") },
+        [MYSTERY]: { summary: summary("Mystery", "Sharp Objects") },
+      },
+      ai: [
+        reply(read("get_book_list", "/", bookList), read("get_category_list", "/", sidebar)),
+        reply(
+          read("get_book_list", "/catalogue/category/books/travel_2/index.html", bookList),
+          read("get_category_list", "/catalogue/category/books/travel_2/index.html", sidebar),
+        ),
+      ],
+    });
+    await runAgentify(h.deps, PARAMS, META);
+
+    expect(h.ai.calls).toHaveLength(2);
+    expect(h.events.filter((e) => e.message === "same_template").map((e) => e.index)).toEqual([2]);
+    const rows = h.store.replaced[0].rows;
+    expect(rows.map((r) => r.name)).toEqual([
+      "get_book_list",
+      "get_category_list",
+      "get_book_list_by_category",
+    ]);
+    const category = h.runnerCalls.find((c) => c.name === "get_book_list_by_category");
+    expect(category?.input).toEqual({ category: "travel_2" });
+  });
+});

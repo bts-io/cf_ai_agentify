@@ -1,5 +1,6 @@
 import { type Recipe, RecipeSchema } from "../../recipes/schema";
 import { CAPS } from "./config";
+import { urlTemplate } from "./fold";
 import type { CrawledPage, Proposal } from "./types";
 
 export const INFERENCE_SYSTEM_PROMPT = [
@@ -160,7 +161,16 @@ export function parseProposals(raw: unknown, pageUrl?: string): { proposals: Pro
 }
 
 /**
- * Pages with the same repeated structure, forms and native tools share one template. Form actions and
+ * The section and depth of a page address: the home page and a category page often show the same lists
+ * but are different kinds of page, while /c/travel and /c/poetry are the same kind.
+ */
+function pathShape(url: string): string {
+  const [section = "", ...rest] = urlTemplate(url).split("?")[0].split("/").filter(Boolean);
+  return `${section}/${rest.length}`;
+}
+
+/**
+ * Pages with the same address shape, repeated structure, forms and native tools share one template. Form actions and
  * single values are left out because they change from page to page on the same template.
  */
 export function pageTemplate(page: CrawledPage): string {
@@ -168,6 +178,7 @@ export function pageTemplate(page: CrawledPage): string {
   // Without repeated items there is nothing reliable to compare, so the page stands alone.
   if (!summary.lists?.length) return page.finalUrl;
   return JSON.stringify([
+    pathShape(page.finalUrl),
     summary.lists.map((list) => list.selector).sort(),
     summary.forms.map((form) => [form.method, form.inputs.map((input) => input.name)]),
     page.webmcpTools.map((tool) => tool.name),
@@ -194,10 +205,15 @@ export function returnsOnlyLinks(recipe: Recipe): boolean {
 }
 
 export function dedupeProposals(proposals: Proposal[], nativeNames: string[]): Proposal[] {
-  const names = new Set(nativeNames);
-  return proposals.filter(({ recipe }) => {
-    if (names.has(recipe.name) || returnsOnlyLinks(recipe)) return false;
-    names.add(recipe.name);
-    return true;
-  });
+  const native = new Set(nativeNames);
+  const byName = new Map<string, Proposal>();
+  const hasParams = ({ recipe }: Proposal) => Object.keys(recipe.params ?? {}).length > 0;
+  for (const proposal of proposals) {
+    const { name } = proposal.recipe;
+    if (native.has(name) || returnsOnlyLinks(proposal.recipe)) continue;
+    const earlier = byName.get(name);
+    // A general tool that takes a parameter wins over a fixed read that took its name first.
+    if (!earlier || (!hasParams(earlier) && hasParams(proposal))) byName.set(name, proposal);
+  }
+  return [...byName.values()];
 }
