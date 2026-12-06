@@ -454,6 +454,12 @@ describe("generaliseFixedReads", () => {
     expect(names(kept)).toContain("get_book_list");
   });
 
+  it("drops the fixed value from the description and names the parameter", () => {
+    const { kept } = generaliseFixedReads([getBookList, fixedTravelList], pages);
+    const general = kept.find(({ recipe }) => "category" in (recipe.params ?? {}));
+    expect(general?.recipe.description).toBe("Read the books in the category. Takes the category.");
+  });
+
   it("drops the fixed value from the tool name", () => {
     const travelBooks = {
       ...fixedTravelList,

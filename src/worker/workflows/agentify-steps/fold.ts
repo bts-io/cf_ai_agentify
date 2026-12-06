@@ -316,6 +316,22 @@ function generalName(name: string, value: string, param: string): string {
   return words.join("_");
 }
 
+/** The description without words taken from the fixed value, ending with the parameter it now takes. */
+function generalDescription(description: string, value: string, param: string): string {
+  const fixed = new Set(
+    value
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((word) => word.length > 2),
+  );
+  const kept = description
+    .split(/\s+/)
+    .filter((word) => !fixed.has(word.toLowerCase().replace(/[^a-z]/g, "")))
+    .join(" ")
+    .replace(/\s*\.?$/, ".");
+  return `${kept} Takes the ${param}.`;
+}
+
 /**
  * Turns a fixed-argument read that is the only tool for its page kind into one that takes the changing
  * path segment as a parameter (get_book_list on /category/books/travel_2/ becomes
@@ -388,6 +404,7 @@ export function generaliseFixedReads(proposals: Proposal[], pages: SeenPage[]): 
     const result = RecipeSchema.safeParse({
       ...recipe,
       name: generalName(recipe.name, value, param),
+      description: generalDescription(recipe.description, value, param),
       params: {
         [param]: {
           type: "string",
