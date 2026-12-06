@@ -48,4 +48,4 @@ export GIT_SSH_COMMAND="ssh -i $PUBLIC_SCRATCH/key -o IdentitiesOnly=yes -o Batc
 refs=("$snapshot:refs/heads/main")
 # Lightweight public tags target snapshots, never private annotated tag objects.
 if [ -n "$tag" ]; then refs+=("$snapshot:refs/tags/$tag"); fi
-git -c core.hooksPath=/dev/null push --atomic --no-follow-tags ssh://git@github.com/bts-io/cf_ai_agentify.git "${refs[@]}"
+git -c core.hooksPath=/dev/null push --atomic --no-follow-tags ssh://git@github.com/h1n054ur/cf_ai_agentify.git "${refs[@]}"
